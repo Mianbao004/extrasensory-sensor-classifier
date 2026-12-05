@@ -1,2 +1,1 @@
-# extrasensory-sensor-classifier
-Phone and Watch sensor fusion analysis on the UCSD ExtraSensory dataset to determine Lying vs Sitting Posture. This is also my Final Project for DSC-080 at the University of California, San Diego (UCSD).
+The writeup for this project is not contained in the notebook or anywhere in this repository, but rather in the course website. See, for example: https://dsc-courses.github.io/dsc80-2024-fa/proj04/

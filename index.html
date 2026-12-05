@@ -1,0 +1,1047 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Which smartphone and smartwatch sensors best distinguish between lying down and sitting?</title>
+  <style>
+    :root {
+      --text: #1f2328;
+      --muted: #59636e;
+      --bg: #ffffff;
+      --panel: #f6f8fa;
+      --line: #d1d9e0;
+      --accent: #0969da;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --text: #e6edf3;
+        --muted: #9198a1;
+        --bg: #0d1117;
+        --panel: #161b22;
+        --line: #30363d;
+        --accent: #4493f8;
+      }
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 32px 16px 64px;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+
+    h2 {
+      margin-top: 48px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h3 {
+      margin-top: 28px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin-top: 0;
+    }
+
+    .button {
+      display: inline-block;
+      padding: 6px 14px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+
+    .question {
+      padding: 12px 16px;
+      border-left: 4px solid var(--accent);
+      background: var(--panel);
+      font-weight: 600;
+    }
+
+    iframe {
+      display: block;
+      width: 602px;
+      max-width: 100%;
+      height: 402px;
+      margin: 16px auto;
+      /* center the chart in the column */
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin: 12px 0;
+    }
+
+    th,
+    td {
+      border: 1px solid var(--line);
+      padding: 4px 8px;
+      text-align: right;
+    }
+
+    th {
+      background: var(--panel);
+    }
+
+    .hour-table {
+      max-height: 360px;
+      overflow-y: auto;
+      display: inline-block;
+    }
+
+    code {
+      background: var(--panel);
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-size: 0.88em;
+    }
+
+    a {
+      color: var(--accent);
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Classifying Sitting vs. Lying Postures Using Phone and Watch Time-Series Data</h1>
+    <p class="subtitle">Objective: Which smartphone and smartwatch sensors best distinguish between lying down and
+      sitting?
+      <br>
+      By Gloria Lee for DSC-080 Final Project at UCSD
+    </p>
+    <a class="button" href="https://github.com/Mianbao004/dsc80-2026-fa">View on GitHub</a>
+
+    <h2>Introduction</h2>
+    <p>
+      The ExtraSensory Dataset was collected from UCSD students and staff. It contains in-the-wild smartphone and
+      smartwatch
+      sensor data from 60 users, along with labels the users reported themselves about what they were doing. It was
+      originally
+      built to see how well everyday devices can recognize behavioral context
+      (<a href="http://extrasensory.ucsd.edu/">dataset site and original paper</a>).
+    </p>
+    <p class="question">Which smartphone and smartwatch sensors best distinguish between lying down and sitting?</p>
+    <p>
+      <b>Why do we care?</b>
+      <br>Sitting and lying down are both stationary movements, so they produce little motion and can be difficult
+      for a classifier to distinguish using movement features alone. The difference lies mainly in body
+      orientation, which makes the distinction relevant to applications such as sleep and fatigue tracking,
+      fall detection for older adults, sedentary-time reminders, and many more. Identifying which sensor captures this
+      orientation signal most reliably tells a product manager whether a phone alone is sufficient, or if a smartwatch
+      is necessary.
+    </p>
+    <p>
+      <b>Data:</b><br>
+      I used a random sample of <b>10 of the 60 users</b> (54,032 one-minute rows), averaged into <b>12,842 five-minute
+        windows</b>. Of those 8,159 windows, are "pure" lying or sitting and are used for testing and modeling.
+      <br><br><b>Relevant columns includes:</b>
+    </p>
+    <ul>
+      <li><code>uuid</code>: Anonymous unique ID of the participants.</li>
+      <li><code>timestamp</code>: Unix time of the minute (converted to local time and hour of day).</li>
+      <li><code>raw_acc:*</code>: Phone accelerometer summaries.
+        <ul>
+          <li><code>raw_acc:3d:mean_z</code> is gravity along the axis through the screen (about -1 = flat screen up, +1
+            = flat screen down, 0 = upright).</li>
+          <li><code>raw_acc:magnitude_stats:std</code> is how much the phone moved.</li>
+      </li>
+    </ul>
+    <li><code>proc_gyro:*</code>: Phone gyroscope summaries (rotation).</li>
+    <li><code>watch_acceleration:*</code>: Smartwatch accelerometer summaries, in milli-g.
+    <li><code>watch_acceleration:magnitude_stats:std</code> measures wrist movement.</li>
+    <li><code>label:LYING_DOWN</code>, <code>label:SITTING</code>:
+      <ul>
+        <li>1 if the user reported that activity</li>
+        <li>0 if not</li>
+        <li>NaN if no labels were reported.</li>
+      </ul>
+    <li><code>label_source</code>: How the label was entered. <code>-1</code> means the user reported nothing for that
+      minute.</li>
+    </ul>
+
+    <h2>Data Cleaning and Exploratory Data Analysis</h2>
+    <h3>Data cleaning</h3>
+    <ol>
+      <li><b>Kept the motion sensors only</b> (<code>raw_acc</code>, <code>proc_gyro</code>,
+        <code>watch_acceleration</code>).
+        <ul>
+          <li>Since lying and sitting differ in body angle and how still a person is, we kept the sensors above. </li>
+          <li>Dropped Audio, location and phone-state columns.</li>
+        </ul>
+      <li><b>Recorded missingness before averaging via imputation.</b>
+        <br>For each sensor, I created a <code>missing:&lt;sensor&gt;</code>
+        flag per minute (1 = that sensor recorded nothing). This happens when the watch is off the wrist or the app
+        could not read a sensor. We do this <i>before</i> averaging matters to not skip the NaN values and avoid severe
+        selection bias and gaps.
+      </li>
+      <li><b>Averaged each person's minutes into 5-minute windows.</b>
+        <br>The app records about 20 seconds every minute, making the dataset too large and harder to compute. Grouping
+        by <code>uuid</code> also ensures different people are never averaged
+        together. We assumed the patients were in San Diego, California during the experiment, so we converted the
+        imestamps to San Diego local time for better readability.
+      </li>
+      <li><b>Assigned each window one label.</b>
+        <br>After averaging, a label column is a fraction (e.g. SITTING = 0.6). Only
+        windows where every labeled minute was lying, or every labeled minute was sitting, count as "pure". At least
+        some lying or sitting minutes
+        are labeled <code>mixed</code>, neither lying or sitting are labeled <code>neither</code>, and windows without
+        labels
+        <code>unlabeled</code>. Nothing was deleted and our model uses pure windows only.
+      </li>
+    </ol>
+    <b>
+      <p>EX: Head of the cleaned DataFrame (a subset of the 286 columns):</p>
+    </b>
+    <div class="table-wrap">
+      <table class="dataframe">
+        <thead>
+          <tr style="text-align: right;">
+            <th>uuid</th>
+            <th>time</th>
+            <th>n_minutes</th>
+            <th>raw_acc:3d:mean_z</th>
+            <th>raw_acc:magnitude_stats:std</th>
+            <th>watch_acceleration:magnitude_stats:std</th>
+            <th>missing:watch_acceleration</th>
+            <th>window_label</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>0E6184E1…</td>
+            <td>2015-11-30 10:10</td>
+            <td>3</td>
+            <td>1.021</td>
+            <td>0.028</td>
+            <td>NaN</td>
+            <td>1.000</td>
+            <td>sitting</td>
+          </tr>
+          <tr>
+            <td>0E6184E1…</td>
+            <td>2015-11-30 10:15</td>
+            <td>5</td>
+            <td>1.026</td>
+            <td>0.014</td>
+            <td>47.108</td>
+            <td>0.000</td>
+            <td>sitting</td>
+          </tr>
+          <tr>
+            <td>0E6184E1…</td>
+            <td>2015-11-30 10:20</td>
+            <td>5</td>
+            <td>1.026</td>
+            <td>0.004</td>
+            <td>30.208</td>
+            <td>0.000</td>
+            <td>sitting</td>
+          </tr>
+          <tr>
+            <td>0E6184E1…</td>
+            <td>2015-11-30 10:25</td>
+            <td>4</td>
+            <td>1.027</td>
+            <td>0.005</td>
+            <td>16.886</td>
+            <td>0.250</td>
+            <td>sitting</td>
+          </tr>
+          <tr>
+            <td>0E6184E1…</td>
+            <td>2015-11-30 10:30</td>
+            <td>6</td>
+            <td>1.027</td>
+            <td>0.004</td>
+            <td>15.656</td>
+            <td>0.000</td>
+            <td>sitting</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Univariate analysis</h3>
+    <iframe src="assets/uni-watch-std.html" title="Distribution of watch acceleration std"></iframe>
+    <p>
+      The x-axis shows wrist movement (watch acceleration std) on a log10 scale, from very still on the left
+      to very active on the right. The y-axis shows the number of 5-minute windows in each range. The raw
+      values are right-skewed, which is why the axis is logged. On this scale, the distribution is bimodal, with one
+      peak at 1.3 to 1.35 on the log axis
+      (about 20 to 22 milli-g, calmer windows) and a second at 1.7 to 1.75 (about 50 to 56 milli-g,
+      more active windows). Nearly half of all windows fall between 1.25 and 1.75 (18 to 56 milli-g),
+      and a thin tail of very active windows extends to 2.79 (621 milli-g). The median, 1.53
+      (34 milli-g), falls between the two peaks.
+    </p>
+    <iframe src="assets/uni-phone-z.html" title="Distribution of phone z-axis acceleration"></iframe>
+    <p>
+      Phone orientation is also bimodal with most windows sitting near -1 (flat, screen up) or +1 (flat, screen down).
+      This makes sense as most people set their phone down facing up or down rather than holding it.
+    </p>
+
+    <h3>Bivariate analysis</h3>
+    <iframe src="assets/bi-phone-z.html" title="Phone orientation lying vs sitting"></iframe>
+    <p>
+      The x-axis is the phone's mean z-axis acceleration in g (1 g = the pull of
+      gravity). This means -1g means the phone lies flat with the screen up, about +1g means the screen is facing down,
+      and values near 0
+      mean it is upright or tilted, perhaps while being held. The y-axis is the proportion of windows within each
+      activity that fall in each bar, so each both orange and blue sums to 1. I used proportions instead of counts
+      because there are more
+      sitting windows than lying windows. The two colors are purposely drawn on top of each other, to portray
+      overlapping areas via a blended color.
+    </p>
+    <p>
+      Surprisingly, phone orientation barely separates the two activities: the phone is flat (|z| &gt; 0.8) in 92% of
+      lying windows and 71% of sitting windows. Thus, a phone on a desk and a phone on a bed looks reasonably the same.
+    </p>
+    <h4>Outcomes and my observations:</h4>
+    <ul>
+      <li><b>Screen down tells us nothing:</b> It happens in about the same share of lying (30%) and sitting (32%)
+        windows.</li>
+      <li><b>Screen up leans toward lying:</b> 62% of lying windows vs 40% of sitting windows. This might be because a
+        phone is often left
+        face up on a bed or nightstand.</li>
+      <li><b>Upright or tilted leans toward sitting:</b> 29% of sitting windows vs only 8% of lying windows. This might
+        be because a phone in a pocket or in someone's hand while seated does not often have the phone facing flat.</li>
+      <li><b>The overlap is large:</b> Knowing the phone's position barely helps with guessing the activity. Overall, 41% of
+        windows are lying and a screen-up phone that only rises to 52%, and for a screen-down phone it stays at 40%.
+        Only an
+        upright phone is a real clue (16% lying), and that covers just 1 in 5 windows. This explains why the phone-only
+        models score poorly later.</li>
+        
+    </ul>
+    <iframe src="assets/bi-watch-std.html" title="Wrist movement lying vs sitting"></iframe>
+    <p>
+      Wrist movement separates them much better as sitting windows have a higher watch acceleration std. This makes sense as hands typically keep moving while sitting (such as typing, eating, gesturing) but has limited mobilities when lying down.
+    </p>
+
+    <h3>Interesting aggregates I observed:</h3>
+    <p>Number of pure windows per hour of day, and the proportion of those lying windows:</p>
+    <div class="table-wrap hour-table">
+      <table class="dataframe">
+        <thead>
+          <tr style="text-align: right;">
+            <th></th>
+            <th>lying</th>
+            <th>sitting</th>
+            <th>share_lying</th>
+          </tr>
+          <tr>
+            <th>hour</th>
+            <th></th>
+            <th></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>0</th>
+            <td>316</td>
+            <td>90</td>
+            <td>0.78</td>
+          </tr>
+          <tr>
+            <th>1</th>
+            <td>375</td>
+            <td>38</td>
+            <td>0.91</td>
+          </tr>
+          <tr>
+            <th>2</th>
+            <td>376</td>
+            <td>2</td>
+            <td>0.99</td>
+          </tr>
+          <tr>
+            <th>3</th>
+            <td>359</td>
+            <td>0</td>
+            <td>1.00</td>
+          </tr>
+          <tr>
+            <th>4</th>
+            <td>359</td>
+            <td>0</td>
+            <td>1.00</td>
+          </tr>
+          <tr>
+            <th>5</th>
+            <td>371</td>
+            <td>0</td>
+            <td>1.00</td>
+          </tr>
+          <tr>
+            <th>6</th>
+            <td>262</td>
+            <td>6</td>
+            <td>0.98</td>
+          </tr>
+          <tr>
+            <th>7</th>
+            <td>233</td>
+            <td>19</td>
+            <td>0.92</td>
+          </tr>
+          <tr>
+            <th>8</th>
+            <td>153</td>
+            <td>93</td>
+            <td>0.62</td>
+          </tr>
+          <tr>
+            <th>9</th>
+            <td>74</td>
+            <td>179</td>
+            <td>0.29</td>
+          </tr>
+          <tr>
+            <th>10</th>
+            <td>57</td>
+            <td>255</td>
+            <td>0.18</td>
+          </tr>
+          <tr>
+            <th>11</th>
+            <td>26</td>
+            <td>359</td>
+            <td>0.07</td>
+          </tr>
+          <tr>
+            <th>12</th>
+            <td>23</td>
+            <td>295</td>
+            <td>0.07</td>
+          </tr>
+          <tr>
+            <th>13</th>
+            <td>25</td>
+            <td>330</td>
+            <td>0.07</td>
+          </tr>
+          <tr>
+            <th>14</th>
+            <td>28</td>
+            <td>340</td>
+            <td>0.08</td>
+          </tr>
+          <tr>
+            <th>15</th>
+            <td>21</td>
+            <td>340</td>
+            <td>0.06</td>
+          </tr>
+          <tr>
+            <th>16</th>
+            <td>16</td>
+            <td>357</td>
+            <td>0.04</td>
+          </tr>
+          <tr>
+            <th>17</th>
+            <td>31</td>
+            <td>348</td>
+            <td>0.08</td>
+          </tr>
+          <tr>
+            <th>18</th>
+            <td>13</td>
+            <td>274</td>
+            <td>0.05</td>
+          </tr>
+          <tr>
+            <th>19</th>
+            <td>18</td>
+            <td>314</td>
+            <td>0.05</td>
+          </tr>
+          <tr>
+            <th>20</th>
+            <td>5</td>
+            <td>378</td>
+            <td>0.01</td>
+          </tr>
+          <tr>
+            <th>21</th>
+            <td>32</td>
+            <td>300</td>
+            <td>0.10</td>
+          </tr>
+          <tr>
+            <th>22</th>
+            <td>43</td>
+            <td>272</td>
+            <td>0.14</td>
+          </tr>
+          <tr>
+            <th>23</th>
+            <td>126</td>
+            <td>228</td>
+            <td>0.36</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Based on this table, lying is almost entirely a night-time activity with at least 0.9 during the middle of the night from 1am to 7am. Furthermore, we observed it is also below 0.1
+      from 11am to 8pm. That indicates that the <b>time of day alone carries a crucial of information</b> towards determining whether the <i>sensors</i> were accurately classifying.
+    </p>
+
+    <!-- ===================================================== STEP 3 -->
+    <h2>Assessment of Missingness</h2>
+    <h3>NMAR Analysis:</h3>
+    <p>
+      I believe the labels themselves are <b>NMAR</b> (not missing at random). This is because a minute with no label could be due to the user not reporting 
+      anything due to doing something else that does not allow them to tap on the app such as sleeping, driving, bring in class, etc. The probability a label is missing could also depend on the activity that is missing. If we also had phone
+      screen-on or app-interaction logs, we could explain much of that missingness with observed data, which would make it MAR.
+    </p>
+    <h3>Missingness dependency:</h3>
+    <p>
+      I analyzed <code>watch_missing</code> where the watch recorded nothing in a window. This happens in about 38% of
+      its windows. For each test I shuffled the "watch missing" labels 1,000 times (significance level 0.05).
+    </p>
+    <ul>
+      <li><b>Hour of day: Depends.</b>
+        <br>If the watch went missing at random times, watch-missing and watch-present windows would be spread across
+        the day the same way. I measured the gap between their hour-of-day distributions with the TVD. The observed TVD
+        was 0.238, and none of the 1,000 shuffles reached it (<b>p-value &lt; 0.001</b>). So we reject the null hypothesis that
+        watch missingness depends on the hour of day.</li>
+      <li><b>Phone gyroscope missingness: Does not depend.</b>
+        <br>I compared how often the phone gyroscope was missing in watch-missing vs watch-present windows (the absolute
+        difference in mean <code>missing:proc_gyro</code>). The difference was 0.0011, and 16.2% of shuffles were
+        at least that large (<b>p-value = 0.162</b>). Therefore, we fail to reject the null. This makes sense as the watch will only go missing when someone takes it off and the gyroscope inside the phone will only fails on a sensor glitch. Since nothing causes both at once, we would not
+        expect them to go missing together.</li>
+    </ul>
+    <iframe src="assets/miss-hour-dist.html" title="Hour of day when watch is missing vs present"></iframe>
+    <p>
+      Watch data is missing far more often at night and in the early morning, consistent with people taking the watch
+      off
+      to sleep or charge it. Since lying also happens mostly at night, this missingness is relevant to answer my question that the
+      watch is
+      missing in more lying windows than sitting windows.
+    </p>
+    <iframe src="assets/miss-hour-tvd.html" title="Empirical distribution of TVD"></iframe>
+    <p>
+      The bars show the TVDs from 1,000 shuffles, which all fell between 0.02 and 0.05. The red line is the TVD I
+      observed, 0.238, almost five times the largest shuffled value. That gap is why the p-value is below 0.001.
+    </p>
+
+    <!-- ===================================================== STEP 4 -->
+    <h2>Hypothesis Testing</h2>
+    <p>Do people move their wrist less while lying down than while sitting?</p>
+    <ul>
+      <li><b>Null hypothesis:</b> wrist movement (<code>watch_acceleration:magnitude_stats:std</code>) has the same
+        distribution in lying and sitting windows, and any observed difference is due to random chance.</li>
+      <li><b>Alternative hypothesis:</b> wrist movement is higher in sitting windows than in lying windows.</li>
+      <li><b>Test statistic:</b> median(sitting) minus median(lying). The median is robust to the heavy right skew we
+        saw in the EDA, so a few very active windows cannot drive the result. The test is one-sided because the
+        alternative has a direction.</li>
+      <li><b>Significance level:</b> 0.05. <b>Method:</b> permutation test with 1,000 shuffles of the lying/sitting
+        labels, using pure windows where the watch was worn.</li>
+    </ul>
+    <p>
+      <b>Result:</b> the observed difference is 28.9 milli-g, and none of the 1,000 shuffled differences were that large
+      (<b>p-value &lt; 0.001</b>). We reject the null. The data is consistent with people moving their wrist more
+      while sitting than
+      while lying down. Because this is observational data, this shows an association, not a cause.
+    </p>
+    <iframe src="assets/hyp-test.html" title="Hypothesis test empirical distribution"></iframe>
+    <p>
+      The bars show the difference in medians from 1,000 shuffles, which all fell between about -6 and 5 milli-g,
+      centered on 0. The red line is the difference I observed, 28.9 milli-g, more than five times the largest shuffled
+      value. That gap is why the p-value is below 0.001.
+    </p>
+
+    <h3>How much can this result be trusted?</h3>
+    <p>
+      <b>A caveat on the p-value.</b> The permutation test treats every 5-minute window as an independent draw. They are
+      not:
+      back-to-back windows from the same person are nearly identical, and some people lie down far more than others.
+      Shuffling
+      thousands of correlated windows makes the shuffled differences look less variable than the real data can be, so
+      "p &lt; 0.001" overstates the evidence. I ran two extra checks that lean on that assumption less.
+    </p>
+    <p>
+      <b>Check 1: within each person.</b> For each participant, I compared their own median wrist movement while sitting
+      and while
+      lying. Among the 8 people with at least 30 watch-worn windows of each activity, sitting was higher for <b>7 of
+        8</b>. If there
+      were no real effect, each person would be a coin flip, and 7 or more out of 8 happens with probability
+      <b>0.035</b> (a sign test).
+      This check counts people, not windows, so correlated windows cannot inflate it. The one exception (CF722AA9) is
+      essentially a tie.
+      E65577C1 had too few lying windows to judge, and ECECC2AB never wore the watch during a pure lying or sitting
+      window, so they
+      cannot appear here.
+    </p>
+    <div class="table-wrap">
+      <table class="dataframe">
+        <thead>
+          <tr>
+            <th>user</th>
+            <th>lying windows</th>
+            <th>sitting windows</th>
+            <th>median lying</th>
+            <th>median sitting</th>
+            <th>sitting higher?</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>0E6184E1</td>
+            <td>382</td>
+            <td>581</td>
+            <td>16.3</td>
+            <td>43.6</td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>1155FF54</td>
+            <td>370</td>
+            <td>850</td>
+            <td>16.5</td>
+            <td>30.3</td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>27E04243</td>
+            <td>146</td>
+            <td>188</td>
+            <td>20.8</td>
+            <td>45.5</td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>5EF64122</td>
+            <td>33</td>
+            <td>228</td>
+            <td>21.3</td>
+            <td>67.3</td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>81536B0A</td>
+            <td>334</td>
+            <td>416</td>
+            <td>19.5</td>
+            <td>51.1</td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>9DC38D04</td>
+            <td>102</td>
+            <td>624</td>
+            <td>12.4</td>
+            <td>51.4</td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>BE3CA5A6</td>
+            <td>34</td>
+            <td>309</td>
+            <td>15.0</td>
+            <td>54.0</td>
+            <td>yes</td>
+          </tr>
+          <tr>
+            <td>CF722AA9</td>
+            <td>34</td>
+            <td>266</td>
+            <td>41.5</td>
+            <td>39.3</td>
+            <td>no</td>
+          </tr>
+          <tr>
+            <td>E65577C1</td>
+            <td>12</td>
+            <td>149</td>
+            <td>49.5</td>
+            <td>50.5</td>
+            <td>too few to judge</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <b>Check 2: same time of day.</b> Lying happens mostly at night, so "lying vs sitting" could partly be "night vs
+      day." I split
+      the day into four 6-hour bins and shuffled the lying/sitting labels only <i>within</i> each bin, so every bin
+      keeps its real mix
+      of activities and the shuffles only change which windows at that hour got which label. The statistic is the
+      difference in
+      medians inside each bin, averaged over bins (weighted by bin size). All four bins had at least 30 windows of each
+      activity.
+      Sitting was higher in <b>every bin</b>, by 23 to 29 milli-g, and the weighted difference of 26.4 milli-g was never
+      reached in
+      1,000 shuffles (<b>p-value &lt; 0.001</b>). So the difference is not just a night-time effect. This test still
+      shuffles
+      individual windows, so the caveat above applies to its p-value too. Check 1 is the one that avoids it.
+    </p>
+    <div class="table-wrap">
+      <table class="dataframe">
+        <thead>
+          <tr>
+            <th>time of day</th>
+            <th>lying windows</th>
+            <th>sitting windows</th>
+            <th>median(sitting) - median(lying), milli-g</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>0-6</td>
+            <td>906</td>
+            <td>86</td>
+            <td>24.8</td>
+          </tr>
+          <tr>
+            <td>6-12</td>
+            <td>349</td>
+            <td>740</td>
+            <td>28.6</td>
+          </tr>
+          <tr>
+            <td>12-18</td>
+            <td>61</td>
+            <td>1448</td>
+            <td>23.2</td>
+          </tr>
+          <tr>
+            <td>18-24</td>
+            <td>131</td>
+            <td>1337</td>
+            <td>29.0</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <b>Who this test covers.</b> It only uses windows where the watch was worn, which drops the many night-time
+      windows with the
+      watch off, so "lying" here really means "lying with the watch on," and people who keep their watch on in bed may
+      not be typical.
+    </p>
+
+    <!-- ===================================================== STEP 5 -->
+    <h2>Framing a Prediction Problem</h2>
+    <p>
+      <b>Prediction problem:</b> given one 5-minute window of phone and watch sensor data, predict whether the person is
+      <b>lying down or sitting</b>. This is <b>binary classification</b>, and the response variable is
+      <code>window_label</code>
+      (lying = 1, sitting = 0). I chose it because it is exactly my question turned into a model: if a model can tell
+      the two apart,
+      its feature importances show which sensors it relies on.
+    </p>
+    <p>
+      <b>Metric: balanced accuracy</b> (the average of the recall for each class). About 59% of windows are sitting, so
+      a model
+      that always says "sitting" gets 59% plain accuracy while being useless. Its balanced accuracy is 50%. I chose it
+      over F1
+      because neither class is a "positive" class I care about more, and it is the metric used in the original
+      ExtraSensory paper.
+    </p>
+    <p>
+      <b>Information at the time of prediction:</b> the sensor readings for the window and its timestamp. The
+      self-reported
+      <code>label:*</code> columns would not be known, so they are excluded.
+    </p>
+    <p>
+      <b>Train/test split by person:</b> back-to-back windows from the same person are nearly identical, so a random row
+      split would
+      put near-copies of test windows into training. I held out 3 whole people (3,073 windows) as the unseen test set
+      and trained on
+      the other 7 (5,086 windows). Both models use the same split.
+    </p>
+
+    <!-- ===================================================== STEP 6 -->
+    <h2>Baseline Model</h2>
+    <p>
+      A logistic regression in a single sklearn <code>Pipeline</code> with <b>3 quantitative features</b>:
+      <code>raw_acc:3d:mean_x</code>, <code>raw_acc:3d:mean_y</code> and <code>raw_acc:3d:mean_z</code>, the phone's
+      orientation.
+      There are <b>0 ordinal and 0 nominal</b> features, so no encoding was needed. Missing values were filled with the
+      training median.
+    </p>
+    <p>
+      <b>Performance:</b> balanced accuracy of <b>0.503 on training</b> and <b>0.467 on the unseen test people</b>.
+      This is <b>not a good model</b>: it is no better than random guessing. The EDA explains why. The phone is flat in
+      most windows of
+      both activities, and "flat" appears at both ends of the z-axis (screen up near -1, screen down near +1). A linear
+      model can only
+      draw one straight boundary along z, so it cannot learn "both extremes look alike."
+    </p>
+
+    <!-- ===================================================== STEP 7 -->
+    <h2>Final Model</h2>
+    <p>
+      I switched to a <b>random forest</b>, which can learn non-linear rules that combine features (e.g. "still wrist
+      AND night").
+      It uses all phone accelerometer, gyroscope and watch accelerometer features, plus three engineered features. A
+      random forest only
+      uses the <i>order</i> of a feature's values, so scaling or log-transforming a column would not change anything.
+      Each engineered
+      feature instead gives the trees information they could not build from the raw columns:
+    </p>
+    <ul>
+      <li><b>Phone flatness</b> = |mean_z| / magnitude. Screen-up and screen-down are the same posture, so the absolute
+        value merges them into one "flat" value instead of two separate regions.</li>
+      <li><b>Hour of day as sine and cosine.</b> The aggregates showed lying happens mostly at night, and a timestamp is
+        known at prediction time. Encoding the hour on a circle makes 11pm and midnight neighbors instead of 23 hours
+        apart.</li>
+      <li><b>Watch-missing flag.</b> Filling missing watch values with the median would hide that the watch was off.
+        From the missingness analysis, the watch is more often missing at night, so its absence carries information.
+        The flag is 1 only when the watch recorded nothing for the whole window. A window where it was only partly
+        missing
+        (for example 3 of 5 minutes) counts as present, and its watch values are then an average of fewer minutes.
+      </li>
+    </ul>
+    <p>
+      <b>Hyperparameters:</b> I tuned <code>max_depth</code> (5, 10, 20, None) and <code>min_samples_leaf</code> (1, 10,
+      50), since both control
+      overfitting, the main risk with only 7 training people. I used <code>GridSearchCV</code> with 5-fold
+      <code>GroupKFold</code> so that
+      every validation fold was also made of unseen people. The best combination was <b>max_depth = 20, min_samples_leaf
+        = 50</b>
+      (cross-validation balanced accuracy <b>0.762 &plusmn; 0.082</b> across the 5 folds, which ranged from 0.69 to
+      0.92). The large leaf
+      size forces each rule to cover many windows, which generalizes better to new people.
+    </p>
+    <p>
+      <b>Result:</b> test balanced accuracy rose from <b>0.467 (baseline) to 0.852</b> on the same unseen people.
+      It correctly identifies 89% of sitting windows and 82% of lying windows.
+    </p>
+    <iframe src="assets/final-confusion.html" title="Final model confusion matrix"></iframe>
+    <p>
+      <b>How stable is 0.852?</b> It pools the three test people together, so one person could hide behind the others.
+      Scored
+      separately, each person had at least 30 windows of each activity:
+    </p>
+    <div class="table-wrap">
+      <table class="dataframe">
+        <thead>
+          <tr>
+            <th>test person</th>
+            <th>lying windows</th>
+            <th>sitting windows</th>
+            <th>lying recall</th>
+            <th>sitting recall</th>
+            <th>balanced accuracy</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1155FF54</td>
+            <td>480</td>
+            <td>1080</td>
+            <td>0.76</td>
+            <td>0.81</td>
+            <td>0.79</td>
+          </tr>
+          <tr>
+            <td>9DC38D04</td>
+            <td>546</td>
+            <td>719</td>
+            <td>0.85</td>
+            <td>0.98</td>
+            <td>0.92</td>
+          </tr>
+          <tr>
+            <td>E65577C1</td>
+            <td>99</td>
+            <td>149</td>
+            <td>0.88</td>
+            <td>0.99</td>
+            <td>0.94</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The model works for all three people (0.79 to 0.94), so the pooled score is not hiding someone it fails on. But
+      these three were
+      <b>easier than average</b>: cross-validation on the training people gave 0.762 &plusmn; 0.082, with single folds
+      as low as 0.69.
+      A fairer expectation for a brand-new person is <b>around 0.76, give or take 0.08</b>, and 0.852 is the result for
+      these particular
+      three. Five folds give only a rough sense of the spread, not a confidence interval.
+    </p>
+    <h3>Answering the question: which sensors matter?</h3>
+    <p>
+      <b>Method: a sensor ablation.</b> A random forest's built-in feature importances are computed on the training data
+      and favor
+      continuous features, so they show what the model leaned on while learning, not what each sensor is worth. Instead,
+      I retrained
+      the same random forest on different groups of sensors and compared them on the same unseen test people. Every
+      version was
+      re-tuned with the same grid and <code>GroupKFold</code>, so none loses just because of hyperparameters chosen for
+      a different
+      feature set. Engineered features go with their source: flatness with the phone accelerometer, the watch-missing
+      flag with the watch.
+      The main comparison uses only windows where the watch was worn (2,951 training and 2,107 test windows), so each
+      sensor is judged
+      on its signal rather than on whether it was present.
+    </p>
+    <p>
+      <b>Decision rule, fixed before running the ablation:</b> the phone alone is "enough" if the phone-only model is
+      within 0.05
+      balanced accuracy of the phone + watch model on <i>both</i> the test people and the cross-validation mean.
+    </p>
+    <div class="table-wrap">
+      <table class="dataframe">
+        <thead>
+          <tr>
+            <th>sensors used</th>
+            <th>watch worn: CV mean &plusmn; std</th>
+            <th>watch worn: test</th>
+            <th>all windows: CV mean &plusmn; std</th>
+            <th>all windows: test</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>phone accelerometer only</td>
+            <td>0.52 &plusmn; 0.03</td>
+            <td>0.66</td>
+            <td>0.64 &plusmn; 0.12</td>
+            <td>0.78</td>
+          </tr>
+          <tr>
+            <td>phone gyroscope only</td>
+            <td>0.57 &plusmn; 0.12</td>
+            <td>0.55</td>
+            <td>0.61 &plusmn; 0.10</td>
+            <td>0.64</td>
+          </tr>
+          <tr>
+            <td>phone only (acc + gyro)</td>
+            <td>0.57 &plusmn; 0.12</td>
+            <td>0.68</td>
+            <td>0.61 &plusmn; 0.14</td>
+            <td>0.53</td>
+          </tr>
+          <tr>
+            <td>watch only</td>
+            <td>0.82 &plusmn; 0.10</td>
+            <td>0.77</td>
+            <td>0.77 &plusmn; 0.12</td>
+            <td>0.81</td>
+          </tr>
+          <tr>
+            <td>phone + watch</td>
+            <td>0.82 &plusmn; 0.10</td>
+            <td>0.77</td>
+            <td>0.69 &plusmn; 0.10</td>
+            <td>0.80</td>
+          </tr>
+          <tr>
+            <td>phone + watch + hour</td>
+            <td>0.82 &plusmn; 0.10</td>
+            <td>0.79</td>
+            <td>0.77 &plusmn; 0.10</td>
+            <td>0.85</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <b>The watch accelerometer carries almost all of the signal.</b> On its own it reaches 0.77 on the test people
+      (0.82 in
+      cross-validation), and adding every phone sensor on top changes nothing (still 0.77 and 0.82). The phone alone
+      reaches only 0.68 on
+      test and 0.57 in cross-validation, not far above guessing, and the gyroscope alone is the weakest (0.55). By the
+      rule above,
+      <b>the phone alone is not enough</b>: it trails phone + watch by 0.095 on test and 0.24 in cross-validation. For a
+      product team,
+      telling lying from sitting needs the watch.
+    </p>
+    <p>
+      <b>The phone results are unstable.</b> On all windows, the phone accelerometer alone scored 0.78 on test, but
+      adding the gyroscope
+      dropped it to 0.53, and adding the phone to the watch lowered the cross-validation mean from 0.77 to 0.69. Adding
+      a sensor should not
+      hurt that much. A likely reason is that phone habits are personal (where each person keeps their phone), so
+      phone-based rules learned
+      from seven people do not carry over to new ones, and with only three test people one bad rule moves the score a
+      lot.
+    </p>
+    <iframe src="assets/final-importance.html"
+      title="Drop in test balanced accuracy when each source is shuffled"></iframe>
+    <p>
+      <b>What the final model relies on.</b> As a second view, I shuffled all columns of one source together on the test
+      people and
+      measured how much the final model's balanced accuracy dropped (30 shuffles each). Shuffling the watch
+      accelerometer or the hour of
+      day each costs about <b>0.14</b>, the phone accelerometer 0.03, and the gyroscope nothing. That makes the hour
+      look as important as
+      the watch, but the ablation disagrees: a model trained <i>without</i> the hour still reaches 0.80 (phone + watch,
+      all windows), only
+      about 0.05 lower. The two methods answer different questions. Shuffling shows what <i>this</i> model leans on: it
+      was trained with
+      the hour, so breaking the hour hurts. Retraining shows what the <i>problem</i> needs: without the hour, the model
+      learns to rely on
+      the sensors instead. So the sensors, mainly the watch, do most of the work, and "night = lying" adds a modest
+      boost on top. Shuffled
+      sources can also cover for each other, which is why the ablation table is the main evidence.
+    </p>
+
+    <!-- ===================================================== STEP 8 -->
+    <h2>Fairness Analysis</h2>
+    <p>
+      Since the watch is the most important sensor and is often missing, I asked: <b>does the model perform worse when
+        the person is
+        not wearing the watch?</b>
+    </p>
+    <ul>
+      <li><b>Group X:</b> test windows with no watch data (966 windows). <b>Group Y:</b> test windows with watch data
+        (2,107 windows).</li>
+      <li><b>Evaluation metric:</b> balanced accuracy.</li>
+      <li><b>Null hypothesis:</b> the model is fair. Its balanced accuracy is the same for both groups, and any
+        difference is due to random chance.</li>
+      <li><b>Alternative hypothesis:</b> the model is unfair. Its balanced accuracy is lower when the watch is missing.
+      </li>
+      <li><b>Test statistic:</b> balanced accuracy (watch present) minus balanced accuracy (watch missing).
+        <b>Significance level:</b> 0.05.
+      </li>
+    </ul>
+    <p>
+      <b>Result:</b> the observed difference is -0.008 (the model was in fact very slightly <i>better</i> without the
+      watch), with a
+      <b>p-value of 0.712</b> from 1,000 permutations. We fail to reject the null: there is no evidence that the model
+      performs worse for
+      windows without watch data. A likely reason: without the watch, the model falls back on the phone sensors and the
+      time of day.
+    </p>
+    <iframe src="assets/fairness.html" title="Fairness permutation test"></iframe>
+  </main>
+</body>
+
+</html>
